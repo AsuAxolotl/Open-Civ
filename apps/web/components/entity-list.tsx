@@ -1,0 +1,5 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { Entity, getJson, Page } from "../lib/api";
+export function EntityList({ endpoint, detailBase, title }: { endpoint: string; detailBase?: string; title: string }) { const [items, setItems] = useState<Entity[]>([]); const [error, setError] = useState<string>(); useEffect(() => { getJson<Page>(endpoint).then(page => setItems(page.items)).catch(() => setError("Records are temporarily unavailable.")); }, [endpoint]); return <section><h1 className="text-3xl font-bold">{title}</h1><p className="mt-2 text-slate-600">Structured public records. Open an entry to see its cited source material.</p>{error ? <p className="mt-6 text-red-700">{error}</p> : <ul className="mt-6 divide-y rounded-lg border bg-white">{items.map(item => <li key={item.id} className="p-4"><Link className="font-medium" href={detailBase ? `${detailBase}/${item.id}` : `/provenance/${item.id}`}>{item.canonical_name}</Link><span className="ml-2 text-sm text-slate-500">{item.entity_type}</span></li>)}{!items.length && <li className="p-4 text-slate-500">No records published yet.</li>}</ul>}</section>; }

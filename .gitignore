@@ -1,0 +1,12 @@
+# Local runtime data and generated Python artifacts
+civic.db
+data/raw/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# JavaScript build artifacts and local configuration
+apps/web/.next/
+apps/web/node_modules/
+.env

@@ -1,0 +1,38 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: civic
+      POSTGRES_USER: civic
+      POSTGRES_PASSWORD: civic
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civic -d civic"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  api:
+    build: {context: ., dockerfile: infrastructure/docker/Dockerfile.api}
+    environment: {DATABASE_URL: postgresql+psycopg://civic:civic@postgres:5432/civic}
+    ports: ["${API_PORT:-8000}:8000"]
+    volumes:
+      - ./connectors:/app/connectors:ro
+      - ./data/raw:/app/data/raw
+    command: sh -c "alembic upgrade head && uvicorn main:app --app-dir apps/api --host 0.0.0.0 --port 8000"
+    depends_on: {postgres: {condition: service_healthy}}
+  web:
+    build: {context: ./apps/web, dockerfile: Dockerfile}
+    environment: {NEXT_PUBLIC_API_URL: "http://localhost:${API_PORT:-8000}/api/v1"}
+    ports: ["${WEB_PORT:-3000}:3000"]
+    depends_on: [api]
+  worker:
+    build: {context: ., dockerfile: infrastructure/docker/Dockerfile.api}
+    command: prefect worker start --pool open-civic
+    environment: {DATABASE_URL: postgresql+psycopg://civic:civic@postgres:5432/civic}
+    volumes:
+      - ./connectors:/app/connectors:ro
+      - ./data/raw:/app/data/raw
+    depends_on: {postgres: {condition: service_healthy}}
+    profiles: [workflows]
+volumes:
+  postgres_data:

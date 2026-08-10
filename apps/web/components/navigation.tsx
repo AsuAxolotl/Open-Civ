@@ -1,0 +1,3 @@
+import Link from "next/link";
+const links = [["People", "/people"], ["Meetings", "/meetings"], ["Committees", "/committees"], ["Legislation", "/legislation"], ["Votes", "/votes"], ["Documents", "/documents"], ["Search", "/search"], ["Timeline", "/timeline"]] as const;
+export function Navigation() { return <header className="border-b border-slate-200 bg-white"><nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-5 py-4"><Link className="mr-2 text-lg font-bold text-slate-950" href="/">Open Civic</Link>{links.map(([label, href]) => <Link key={href} className="text-sm" href={href}>{label}</Link>)}</nav></header>; }

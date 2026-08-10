@@ -1,0 +1,15 @@
+slug: example-city
+city:
+  name: Example City
+  state: Georgia
+  country: United States
+sources:
+  meetings:
+    url: https://records.example.gov/meetings
+    title: Example City meetings
+  legislation:
+    url: https://records.example.gov/legislation
+    title: Example City legislation
+crawl:
+  allowed_domains: [records.example.gov]
+  rate_limit_per_second: 1

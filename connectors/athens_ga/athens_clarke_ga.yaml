@@ -1,0 +1,27 @@
+slug: athens-clarke-ga
+city:
+  name: Athens-Clarke County
+  state: Georgia
+  country: United States
+sources:
+  agenda_center:
+    url: https://www.accgov.com/AgendaCenter
+    title: Athens-Clarke County Agenda Center
+  mayor_commission_agendas:
+    url: https://www.accgov.com/2909/Agendas
+    title: Mayor & Commission agendas, minutes, and videos
+  officials:
+    url: https://www.accgov.com/168/Commission-Information-Biographies
+    title: Mayor and Commission information and biographies
+  boards_authorities:
+    url: https://www.accgov.com/290/Boards-Authorities
+    title: Boards and authorities
+  committees:
+    url: https://www.accgov.com/317/Mayor-Commission-Committees
+    title: Mayor & Commission committees
+  municipal_code:
+    url: https://www.accgov.com/857/Resources
+    title: Athens-Clarke County code and ordinance resources
+crawl:
+  allowed_domains: [accgov.com, www.accgov.com]
+  rate_limit_per_second: 0.5
