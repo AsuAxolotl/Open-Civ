@@ -8,12 +8,15 @@ from civicconnectors.configured import ConfiguredConnector
 from civicdata.crawling import CrawlService, UrlLibFetcher
 from civicdata.db import SessionLocal, create_all
 from civicdata.ingestion import ingest_document
+from civicdata.records import RECORD_CATEGORIES, record_payload, records_for, search_records
 from civicdata.seed import seed_phase_one
 from civicdata.validation import validate_records
 
 app = typer.Typer(help="Operate an Open Civic installation.")
 connector_app = typer.Typer(help="Inspect and validate government connectors.")
+records_app = typer.Typer(help="Read public civic records for websites and integrations.")
 app.add_typer(connector_app, name="connector")
+app.add_typer(records_app, name="records")
 
 @app.command()
 def init() -> None:
@@ -105,6 +108,47 @@ def validate() -> None:
     with SessionLocal() as session:
         findings = validate_records(session)
     typer.echo(f"Validation complete: {len(findings)} review item(s) created or retained.")
+
+
+def _print_records(rows: list, session) -> None:
+    for row in rows:
+        typer.echo(__import__("json").dumps(record_payload(row, session), sort_keys=True, default=str))
+
+
+def _records_command(category: str):
+    def command(
+        query: str | None = typer.Option(None, "--query", "-q", help="Match a record name."),
+        limit: int = typer.Option(20, min=1, max=100),
+        offset: int = typer.Option(0, min=0),
+    ) -> None:
+        """Print newline-delimited JSON records for one public category."""
+        create_all()
+        with SessionLocal() as session:
+            _print_records(records_for(session, category, query=query, limit=limit, offset=offset), session)
+
+    return command
+
+
+for _category in RECORD_CATEGORIES:
+    records_app.command(_category)(_records_command(_category))
+
+
+@records_app.command("search")
+def records_search(
+    query: str = typer.Argument(..., help="Text to match against public record names."),
+    category: list[str] = typer.Option([], "--category", "-c", help="Limit search to a category."),
+    limit: int = typer.Option(20, min=1, max=100),
+    offset: int = typer.Option(0, min=0),
+) -> None:
+    """Print matching records as newline-delimited JSON."""
+    invalid = set(category) - set(RECORD_CATEGORIES)
+    if invalid:
+        raise typer.BadParameter(f"Unknown record category: {min(invalid)}")
+    create_all()
+    with SessionLocal() as session:
+        _print_records(
+            search_records(session, query, categories=category or None, limit=limit, offset=offset), session
+        )
 
 @app.command()
 def status() -> None:
