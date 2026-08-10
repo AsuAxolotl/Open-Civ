@@ -1,8 +1,11 @@
+import re
 from pathlib import Path
+from urllib.parse import urlparse
 
 import typer
+import yaml
 from civicconnectors.athens_ga import AthensClarkeConnector
-from civicconnectors.config import load_connector_config
+from civicconnectors.config import ConnectorConfig, load_connector_config
 from civicconnectors.configured import ConfiguredConnector
 
 from civicdata.crawling import CrawlService, UrlLibFetcher
@@ -17,6 +20,10 @@ connector_app = typer.Typer(help="Inspect and validate government connectors.")
 records_app = typer.Typer(help="Read public civic records for websites and integrations.")
 app.add_typer(connector_app, name="connector")
 app.add_typer(records_app, name="records")
+
+
+def _slugify(value: str) -> str:
+    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value.lower())).strip("-")
 
 @app.command()
 def init() -> None:
@@ -56,6 +63,51 @@ def ingest(
             archive_root=archive_root,
         )
     typer.echo(f"Archived document version {version.id} ({version.sha256}).")
+
+
+@app.command()
+def connect(
+    official_url: str = typer.Argument(..., help="Official government public-records or meeting page."),
+    name: str | None = typer.Option(None, help="Government name, for example 'Example City'."),
+    state: str | None = typer.Option(None, help="State, province, or region."),
+    country: str = typer.Option("United States", help="Country for this government."),
+    slug: str | None = typer.Option(None, help="Short stable connector name; generated when omitted."),
+    output_dir: Path = typer.Option(Path("connectors"), help="Directory for saved connector settings."),
+    rate_limit: float = typer.Option(0.5, min=0.1, max=10.0, help="Maximum requests per second."),
+) -> None:
+    """Create a safe, validated connector from an official government URL.
+
+    The command only saves settings; use the printed crawl command to contact the site after
+    confirming that the page is public and appropriate to crawl.
+    """
+    parsed = urlparse(official_url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise typer.BadParameter("Official URL must start with http:// or https:// and include a hostname.")
+    government_name = name or typer.prompt("Government name", default=parsed.hostname)
+    government_state = state or typer.prompt("State, province, or region")
+    connector_slug = slug or _slugify(f"{government_name}-{government_state}")
+    if not connector_slug:
+        raise typer.BadParameter("Could not generate a connector name; provide --slug.")
+    destination = output_dir / connector_slug / f"{connector_slug}.yaml"
+    if destination.exists():
+        raise typer.BadParameter(
+            f"A connector already exists at {destination}. Choose a different --slug instead of overwriting it."
+        )
+    config = ConnectorConfig.model_validate(
+        {
+            "slug": connector_slug,
+            "city": {"name": government_name, "state": government_state, "country": country},
+            "sources": {
+                "public_records": {"url": official_url, "title": f"{government_name} public records"}
+            },
+            "crawl": {"allowed_domains": [parsed.hostname], "rate_limit_per_second": rate_limit},
+        }
+    )
+    destination.parent.mkdir(parents=True, exist_ok=False)
+    destination.write_text(yaml.safe_dump(config.model_dump(mode="json"), sort_keys=False))
+    typer.echo(f"Connected {config.city.name}. Settings saved to {destination}.")
+    typer.echo(f"Next: civicdata connector validate {destination}")
+    typer.echo(f"Then, after reviewing the site: civicdata crawl {destination}")
 
 
 @connector_app.command("list")

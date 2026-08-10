@@ -37,6 +37,28 @@ def test_connector_cli_validation_and_listing() -> None:
     assert listing.output.strip() == "example-city"
 
 
+def test_connect_command_creates_a_validated_connector_without_contacting_site(tmp_path: Path) -> None:
+    result = CliRunner().invoke(
+        app,
+        [
+            "connect",
+            "https://records.fixture.gov/meetings",
+            "--name",
+            "Fixture City",
+            "--state",
+            "Georgia",
+            "--output-dir",
+            str(tmp_path),
+        ],
+    )
+    destination = tmp_path / "fixture-city-georgia" / "fixture-city-georgia.yaml"
+    assert result.exit_code == 0
+    assert "Next: civicdata connector validate" in result.output
+    config = load_connector_config(destination)
+    assert config.crawl.allowed_domains == ["records.fixture.gov"]
+    assert str(config.sources["public_records"].url) == "https://records.fixture.gov/meetings"
+
+
 def test_crawl_cli_is_available_without_contacting_a_site() -> None:
     result = CliRunner().invoke(app, ["crawl", "--help"])
     assert result.exit_code == 0
