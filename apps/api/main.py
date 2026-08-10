@@ -2,6 +2,7 @@ from uuid import UUID
 
 from civicdata.db import session_scope
 from civicdata.models import CivicEntity, Document, Evidence, ReviewItem, Source, SourceLocation
+from civicdata.records import RECORD_CATEGORIES, record_payload, records_for, search_records
 from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
@@ -19,6 +20,29 @@ class EntityOut(BaseModel):
 
 class Page(BaseModel):
     items: list[EntityOut]
+    limit: int
+    offset: int
+
+
+class RecordOut(BaseModel):
+    id: UUID
+    entity_type: str
+    canonical_name: str
+    metadata: dict
+    preferred_name: str | None = None
+    scheduled_at: str | None = None
+    identifier: str | None = None
+    kind: str | None = None
+    ordinal: str | None = None
+    value: str | None = None
+    meeting_id: str | None = None
+    motion_id: str | None = None
+    person_id: str | None = None
+    source_id: str | None = None
+
+
+class RecordPage(BaseModel):
+    items: list[RecordOut]
     limit: int
     offset: int
 
@@ -49,13 +73,51 @@ class ReviewResolution(BaseModel):
     resolution_note: str | None = None
 
 def entities(entity_type: str):
-    def route(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0), session: Session = Depends(db)) -> Page:
-        rows = session.query(CivicEntity).filter_by(entity_type=entity_type).order_by(CivicEntity.canonical_name).offset(offset).limit(limit).all()
+    def route(
+        q: str | None = Query(None, max_length=200),
+        limit: int = Query(20, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        session: Session = Depends(db),
+    ) -> Page:
+        query = session.query(CivicEntity).filter_by(entity_type=entity_type)
+        if q and q.strip():
+            query = query.filter(CivicEntity.canonical_name.ilike(f"%{q.strip()}%"))
+        rows = query.order_by(CivicEntity.canonical_name).offset(offset).limit(limit).all()
         return Page(items=rows, limit=limit, offset=offset)
     return route
 
 for path, type_ in [("people", "person"), ("organizations", "organization"), ("offices", "office"), ("committees", "committee"), ("boards", "board"), ("meetings", "meeting"), ("agenda-items", "agenda_item"), ("legislation", "legislation"), ("ordinances", "ordinance"), ("resolutions", "resolution"), ("motions", "motion"), ("votes", "vote")]:
     app.add_api_route(f"/api/v1/{path}", entities(type_), methods=["GET"], response_model=Page, tags=[path])
+
+
+@app.get("/api/v1/records/search", response_model=RecordPage, tags=["records"])
+def search(
+    q: str = Query(..., min_length=1, max_length=200),
+    category: list[str] = Query(default=[]),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(db),
+) -> RecordPage:
+    invalid = set(category) - set(RECORD_CATEGORIES)
+    if invalid:
+        raise HTTPException(422, f"Unknown record category: {min(invalid)}")
+    rows = search_records(session, q, categories=category or None, limit=limit, offset=offset)
+    return RecordPage(items=[record_payload(row, session) for row in rows], limit=limit, offset=offset)
+
+
+@app.get("/api/v1/records/{category}", response_model=RecordPage, tags=["records"])
+def records(
+    category: str,
+    q: str | None = Query(None, max_length=200),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    session: Session = Depends(db),
+) -> RecordPage:
+    try:
+        rows = records_for(session, category, query=q, limit=limit, offset=offset)
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+    return RecordPage(items=[record_payload(row, session) for row in rows], limit=limit, offset=offset)
 
 
 @app.get("/api/v1/documents", response_model=list[DocumentOut])
